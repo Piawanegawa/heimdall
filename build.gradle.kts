@@ -9,11 +9,19 @@ plugins {
     alias(libs.plugins.ktlint)
     alias(libs.plugins.detekt)
     alias(libs.plugins.dokka)
+    application
     jacoco
 }
 
 group = "heimdall"
 version = "0.1.0-SNAPSHOT"
+
+val stdioJacocoAgent = configurations.create("stdioJacocoAgent")
+val stdioProcessCoverageData = layout.buildDirectory.file("jacoco/stdio-process.exec")
+val clearStdioProcessCoverageData =
+    tasks.register<Delete>("clearStdioProcessCoverageData") {
+        delete(stdioProcessCoverageData)
+    }
 
 java {
     toolchain {
@@ -23,6 +31,15 @@ java {
 
 kotlin {
     jvmToolchain(25)
+}
+
+application {
+    mainClass.set("heimdall.HeimdallServerMain")
+    applicationDefaultJvmArgs =
+        listOf(
+            "-Dheimdall.version=$version",
+            "-Dkotlin-logging.logStartupMessage=false",
+        )
 }
 
 tasks.withType<KotlinCompile>().configureEach {
@@ -44,6 +61,8 @@ tasks.withType<AbstractArchiveTask>().configureEach {
 }
 
 dependencies {
+    implementation(libs.mcp.kotlin.sdk.server)
+    add(stdioJacocoAgent.name, "org.jacoco:org.jacoco.agent:${libs.versions.jacoco.get()}:runtime")
     testImplementation(libs.kotlin.test)
     testImplementation(libs.kotlin.test.junit5)
     testRuntimeOnly(libs.junit.jupiter.engine)
@@ -51,6 +70,10 @@ dependencies {
 }
 
 tasks.test {
+    dependsOn(tasks.installDist, clearStdioProcessCoverageData)
+    outputs.file(stdioProcessCoverageData)
+    systemProperty("heimdall.jacocoAgent", stdioJacocoAgent.singleFile.absolutePath)
+    systemProperty("heimdall.jacocoDestination", stdioProcessCoverageData.get().asFile.absolutePath)
     useJUnitPlatform()
     testLogging {
         events("failed", "skipped")
@@ -111,6 +134,7 @@ val minimumBranchCoverage = 0.80
 
 tasks.jacocoTestReport {
     dependsOn(tasks.test)
+    executionData(stdioProcessCoverageData)
     reports {
         xml.required.set(true)
         html.required.set(true)
@@ -123,6 +147,7 @@ tasks.jacocoTestReport {
 
 tasks.jacocoTestCoverageVerification {
     dependsOn(tasks.test)
+    executionData(stdioProcessCoverageData)
     violationRules {
         rule {
             element = "BUNDLE"
