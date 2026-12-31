@@ -1,0 +1,12 @@
+config:
+  validation: true
+  warningsAsErrors: true
+  excludes: []
+
+comments:
+  UndocumentedPublicClass:
+    active: true
+  UndocumentedPublicFunction:
+    active: true
+  UndocumentedPublicProperty:
+    active: true
