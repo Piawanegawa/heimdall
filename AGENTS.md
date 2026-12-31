@@ -56,3 +56,11 @@ Repository documentation and code use English. Communicate with the user in Germ
 ## Agent skills
 
 Engineering skills are installed under `.agents/skills/`. Their Heimdall-specific adaptations and update procedure are documented in `docs/agents/skills-maintenance.md`. In conflicts, these repository instructions and the developer's current task scope take precedence.
+
+### Issue tracker
+
+GitHub Issues for `Piawanegawa/heimdall` are authoritative. See `docs/agents/issue-tracker.md`.
+
+### Domain docs
+
+Single-context: root `GLOSSARY.md` and `docs/adr/`. See `docs/agents/domain.md`.
