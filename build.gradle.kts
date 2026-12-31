@@ -119,8 +119,17 @@ dokka {
         outputDirectory.set(layout.buildDirectory.dir("dokka/html"))
         failOnWarning.set(true)
     }
-    dokkaSourceSets.named("main") {
-        documentedVisibilities.set(setOf(VisibilityModifier.Public, VisibilityModifier.Protected))
+    dokkaSourceSets.configureEach {
+        if (name == "test") suppress.set(false)
+        documentedVisibilities.set(
+            setOf(
+                VisibilityModifier.Public,
+                VisibilityModifier.Protected,
+                VisibilityModifier.Internal,
+                VisibilityModifier.Private,
+                VisibilityModifier.Package,
+            ),
+        )
         reportUndocumented.set(true)
     }
 }

@@ -11,11 +11,23 @@ import kotlin.coroutines.Continuation;
 import kotlin.coroutines.EmptyCoroutineContext;
 import kotlinx.coroutines.BuildersKt;
 
-/** Starts the Heimdall MCP server process and keeps it alive until STDIO closes. */
+/**
+ * Starts the Heimdall MCP server process and keeps it alive until STDIO closes.
+ */
 public final class HeimdallServerMain {
-    private HeimdallServerMain() {}
+    /**
+     * Prevents instances of the process entry point utility.
+     */
+    private HeimdallServerMain() {
 
-    /** Runs the process entry point. */
+    }
+
+    /**
+     * Runs the process entry point.
+     *
+     * @param args command-line arguments, currently unused
+     * @throws InterruptedException if waiting for STDIO closure is interrupted
+     */
     public static void main(String[] args) throws InterruptedException {
         var server = HeimdallServer.createServer();
         server.addTool(HeimdallServer.createPingTool(), HeimdallServerMain::pingTool);
@@ -32,6 +44,14 @@ public final class HeimdallServerMain {
         closed.await();
     }
 
+    /**
+     * Builds the response for an input-free ping call.
+     *
+     * @param connection the client connection that made the call
+     * @param request the ping request, which has no arguments
+     * @param continuation the coroutine continuation supplied by the MCP server
+     * @return a text response containing {@code pong}
+     */
     private static Object pingTool(
         ClientConnection connection,
         CallToolRequest request,

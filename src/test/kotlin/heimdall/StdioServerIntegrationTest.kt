@@ -14,7 +14,13 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
+/**
+ * Verifies the packaged STDIO server through its Windows launcher.
+ */
 class StdioServerIntegrationTest {
+    /**
+     * Initializes the server, discovers the ping tool, calls it, and checks clean shutdown.
+     */
     @Test
     fun `client can initialize discover ping and receive pong over stdio`() {
         val process = startServer()
@@ -41,6 +47,9 @@ class StdioServerIntegrationTest {
         }
     }
 
+    /**
+     * Verifies clean shutdown when the client disconnects before initialization.
+     */
     @Test
     fun `server exits cleanly when client disconnects before initialization`() {
         val process = startServer()
@@ -59,6 +68,11 @@ class StdioServerIntegrationTest {
         }
     }
 
+    /**
+     * Starts the installed Windows distribution with process coverage enabled.
+     *
+     * @return the launcher process connected to the test streams
+     */
     private fun startServer(): Process {
         val launcher = Path.of("build", "install", "heimdall", "bin", "heimdall.bat").toAbsolutePath()
         assertTrue(Files.isRegularFile(launcher), "The Windows application distribution must provide its launcher")
@@ -70,6 +84,13 @@ class StdioServerIntegrationTest {
         return processBuilder.start()
     }
 
+    /**
+     * Initializes the client session and checks the advertised server identity.
+     *
+     * @param output the stream used to send protocol messages
+     * @param responses the stream used to read protocol responses
+     * @param reader the executor used to bound response reads
+     */
     private fun assertInitialized(
         output: java.io.BufferedWriter,
         responses: java.io.BufferedReader,
@@ -95,6 +116,13 @@ class StdioServerIntegrationTest {
         send(output, """{"jsonrpc":"2.0","method":"notifications/initialized"}""")
     }
 
+    /**
+     * Checks that ping is the only available tool and accepts no inputs.
+     *
+     * @param output the stream used to send protocol messages
+     * @param responses the stream used to read protocol responses
+     * @param reader the executor used to bound response reads
+     */
     private fun assertPingToolAvailable(
         output: java.io.BufferedWriter,
         responses: java.io.BufferedReader,
@@ -115,6 +143,13 @@ class StdioServerIntegrationTest {
         assertNull(toolList["error"])
     }
 
+    /**
+     * Calls ping and checks its text result.
+     *
+     * @param output the stream used to send protocol messages
+     * @param responses the stream used to read protocol responses
+     * @param reader the executor used to bound response reads
+     */
     private fun assertPingReturnsPong(
         output: java.io.BufferedWriter,
         responses: java.io.BufferedReader,
@@ -146,6 +181,12 @@ class StdioServerIntegrationTest {
         assertNull(ping["error"])
     }
 
+    /**
+     * Writes one JSON-RPC message to the client stream.
+     *
+     * @param output the stream receiving the message
+     * @param message the JSON-RPC message to send
+     */
     private fun send(
         output: java.io.BufferedWriter,
         message: String,
@@ -155,6 +196,12 @@ class StdioServerIntegrationTest {
         output.flush()
     }
 
+    /**
+     * Waits for the launcher to start its server process.
+     *
+     * @param process the Windows launcher process
+     * @return observed child processes, or an empty list if none start in time
+     */
     private fun waitForDescendants(process: Process): List<ProcessHandle> {
         val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
         var observed = emptyList<ProcessHandle>()
@@ -167,6 +214,12 @@ class StdioServerIntegrationTest {
         return observed
     }
 
+    /**
+     * Terminates observed and current child processes before terminating the launcher.
+     *
+     * @param process the Windows launcher process
+     * @param descendants previously observed child processes
+     */
     private fun terminateProcessTree(
         process: Process,
         descendants: List<ProcessHandle>,
@@ -180,6 +233,13 @@ class StdioServerIntegrationTest {
         if (process.isAlive) process.waitFor(5, TimeUnit.SECONDS)
     }
 
+    /**
+     * Reads and parses one JSON-RPC response with a bounded wait.
+     *
+     * @param responses the stream containing protocol responses
+     * @param reader the executor used to bound the read
+     * @return the parsed response object
+     */
     private fun readResponse(
         responses: java.io.BufferedReader,
         reader: java.util.concurrent.ExecutorService,

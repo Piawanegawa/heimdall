@@ -4,6 +4,9 @@ config:
   excludes: []
 
 comments:
+  OutdatedDocumentation:
+    active: true
+    exhaustive: true
   UndocumentedPublicClass:
     active: true
   UndocumentedPublicFunction:

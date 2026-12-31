@@ -11,9 +11,15 @@ import kotlinx.io.asSink
 import kotlinx.io.asSource
 import kotlinx.io.buffered
 
-/** Defines the MCP capabilities and standard I/O transport used by the Heimdall process. */
+/**
+ * Defines the MCP capabilities and standard I/O transport used by the Heimdall process.
+ */
 object HeimdallServer {
-    /** Creates the MCP server with its ping tool. */
+    /**
+     * Creates the MCP server with its ping tool.
+     *
+     * @return the configured MCP server
+     */
     @JvmStatic
     fun createServer(): Server =
         Server(
@@ -31,7 +37,11 @@ object HeimdallServer {
                 ),
         )
 
-    /** Describes the ping tool without inputs. */
+    /**
+     * Describes the ping tool without inputs.
+     *
+     * @return the input-free ping tool description
+     */
     @JvmStatic
     fun createPingTool(): Tool =
         Tool(
@@ -40,7 +50,11 @@ object HeimdallServer {
             description = "Check whether Heimdall is responsive.",
         )
 
-    /** Creates the standard input and standard output transport for the process. */
+    /**
+     * Creates the standard input and standard output transport for the process.
+     *
+     * @return the STDIO transport connected to the process streams
+     */
     @JvmStatic
     fun createStdioTransport(): StdioServerTransport =
         StdioServerTransport(
