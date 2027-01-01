@@ -1,6 +1,19 @@
 @startuml
-title Heimdall current implementation
+title Heimdall API, rules, application, adapter, and bootstrap components
 
-[Heimdall] <<heimdall..>>
+[Domain API] <<heimdall.domain.api..>>
+[Domain Rules] <<heimdall.domain.rules..>>
+[Application] <<heimdall.application..>>
+[Adapter] <<heimdall.adapter..>>
+[Bootstrap] <<heimdall.bootstrap..>>
+
+[Domain Rules] --> [Domain API]
+[Application] --> [Domain API]
+[Adapter] --> [Application]
+[Adapter] --> [Domain API]
+[Bootstrap] --> [Adapter]
+[Bootstrap] --> [Application]
+[Bootstrap] --> [Domain API]
+[Bootstrap] --> [Domain Rules]
 
 @enduml

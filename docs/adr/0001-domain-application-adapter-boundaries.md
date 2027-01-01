@@ -1,0 +1,3 @@
+# Enforce API, rule, application, adapter, and bootstrap boundaries
+
+Heimdall separates `domain.api`, `domain.rules`, application, adapter, and bootstrap into package components within the existing Gradle module. Application and adapter depend only on `domain.api`; the adapter cannot depend on concrete rules, while bootstrap composes the host-provided task and may instantiate those rules. The diagram is the sole dependency declaration and ArchUnit verifies it; Konsist verifies package-to-path alignment and every production class must have exactly one component owner. The boundaries and public contracts must remain suitable for later extraction into Gradle modules, without requiring that extraction now.
