@@ -10,6 +10,14 @@ Implement exactly one explicitly selected ticket at a time. Do not choose the ne
 
 Apply separation of concerns, single responsibility, dependency inversion, information hiding, explicit contracts, minimal public APIs, deterministic behavior where practical, composition over inheritance, and small independently testable components. Separate application logic from external adapters. Keep the application core independent of AI models, agent harnesses, IDEs, MCP infrastructure, transport protocols, and UI frameworks. Do not impose a package structure or design pattern without a requirement.
 
+## Architecture verification
+
+- `docs/architecture/architecture.puml` is authoritative for permitted internal component dependencies; ArchUnit checks compiled production dependencies against it.
+- Architecture tests are authoritative for structural constraints. The developer retains architectural authority; architecture changes require explicit authorization.
+- Ordinary implementation tasks must comply with the approved architecture. Resolve implementation-caused violations in the implementation; do not weaken package mappings, add exclusions, or disable verification to bypass them.
+- Report conflicts between an approved requirement and the existing architecture to the developer before changing architecture constraints.
+- These repository instructions guide agent workflow and are not a technical security boundary.
+
 ## Sources of truth
 
 - Product purpose: `README.md`

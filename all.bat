@@ -4,6 +4,9 @@ setlocal
 call "%~dp0ktlint.bat" %*
 if errorlevel 1 exit /b %ERRORLEVEL%
 
+call "%~dp0architecture.bat" %*
+if errorlevel 1 exit /b %ERRORLEVEL%
+
 call "%~dp0build.bat" %*
 if errorlevel 1 exit /b %ERRORLEVEL%
 

@@ -6,7 +6,7 @@ Heimdall is planned as model-independent, harness-independent, and IDE-independe
 
 ## Development status
 
-This repository currently contains the Kotlin/JVM build and quality infrastructure only. It does not yet implement application functionality. Planned capabilities include an MCP server, a deterministic rule engine, configurable validation pipelines, and controlled system access.
+The repository implements a local MCP server that exposes a `ping` tool over STDIO. Planned capabilities include a deterministic rule engine, configurable validation pipelines, and controlled system access.
 
 ## Prerequisites
 
@@ -27,8 +27,12 @@ This repository currently contains the Kotlin/JVM build and quality infrastructu
 | Dokka | 2.3.1 |
 | JaCoCo | 0.8.16 |
 | JUnit Jupiter / Platform | 6.0.2 |
+| ArchUnit | 1.5.1 |
+| Konsist | 0.18.1 |
 
 Versions are pinned in `gradle/libs.versions.toml`. detekt 2.0.0-alpha.8 is a prerelease because detekt 1.x does not support the Kotlin 2.5.0 toolchain. The alpha release documents testing with Gradle 9.9.4 and JDK 25; it carries the normal compatibility risk of prerelease analysis tooling. Dokka 2.3.1 is currently marked Beta by its publisher.
+
+ArchUnit 1.5.1 is the stable release documented by its maintainers. Konsist 0.18.1 is selected over the available 1.0.0-beta.1 because the stable line supports Kotlin 2.0+ and Java 17+, which covers this Kotlin 2.5.0 and Java 25 project without adding a prerelease dependency. Both libraries are test-scoped.
 
 ## Build and test
 
@@ -123,6 +127,7 @@ JaCoCo measures production classes and requires at least 90% line coverage and 8
 | Task | Purpose |
 | --- | --- |
 | `check` | Kotlin compilation, ktlint, detekt, Dokka documentation verification, tests, and coverage verification |
+| `architectureTest` | Verify PlantUML component dependencies and Kotlin production source structure |
 | `ktlintCheck` | Verify Kotlin source, test, and Kotlin Gradle script style |
 | `ktlintFormat` | Explicitly format supported Kotlin files |
 | `detekt` | Analyze production and test Kotlin with configured rules and type resolution |
@@ -131,5 +136,25 @@ JaCoCo measures production classes and requires at least 90% line coverage and 8
 | `jacocoTestReport` | Generate HTML and XML production coverage reports |
 | `jacocoTestCoverageVerification` | Enforce line and branch coverage thresholds |
 | `build` | Run `check` and assemble project outputs |
+
+## Architecture verification
+
+Heimdall uses deterministic architecture tests to check internal component dependencies in compiled production classes and structural rules in production Kotlin sources. Architecture verification supports design reviews; it does not prove runtime security or complete architectural correctness.
+
+The authoritative component diagram is [`docs/architecture/architecture.puml`](docs/architecture/architecture.puml). ArchUnit evaluates the diagram's dependency arrows against the production class directories. Konsist checks that production Kotlin files declare packages in the `heimdall` namespace and that each package matches its source directory under `src/main/kotlin`.
+
+The initial diagram represents only the current one-component implementation. It is expected to evolve through approved architecture work; the current package mapping does not endorse every existing dependency as a long-term decision. The present rules verify internal component dependencies and leave third-party library restrictions for future explicit architecture decisions.
+
+Run the architecture checks independently:
+
+```powershell
+.\gradlew.bat architectureTest
+```
+
+`architectureTest` is part of both `check` and `build`. Its HTML report is written to `build/reports/tests/architectureTest/index.html`; its JUnit XML report is written under `build/test-results/architectureTest/`. Architecture tests run separately from functional tests and do not contribute to functional JaCoCo coverage.
+
+Add Kotlin structural constraints to `KonsistArchitectureTest` using the production-only Konsist scope. For a change to permitted components or dependency directions, get developer authorization, update the authoritative PlantUML diagram, and adjust verification tests to cover the approved change. Do not copy the diagram or dependency matrix into another configuration file.
+
+ArchUnit's public PlantUML rule verifies relationships but does not check ownership for classes that have no internal dependencies. The architecture test therefore reads component stereotype lines from the same diagram and uses ArchUnit's `PackageMatcher` to require exactly one matching component for every imported production class. Dependency directions are still evaluated directly by ArchUnit. Because ArchUnit accepts some unrecognized diagram lines silently and does not expose its diagram model publicly, the ownership precheck validates a small PlantUML subset: bracket components with one package stereotype, optional aliases, direct arrows, comments, and a title. Other diagram constructs require extending that reader and its tests. Kotlin source checks do not analyze Java source structure, while ArchUnit covers compiled Java and Kotlin production classes. Reflection and runtime-created dependencies are outside bytecode dependency verification.
 
 All generated reports and build outputs live under `build/` and are excluded from version control.

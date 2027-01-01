@@ -63,6 +63,8 @@ tasks.withType<AbstractArchiveTask>().configureEach {
 dependencies {
     implementation(libs.mcp.kotlin.sdk.server)
     add(stdioJacocoAgent.name, "org.jacoco:org.jacoco.agent:${libs.versions.jacoco.get()}:runtime")
+    testImplementation(libs.archunit)
+    testImplementation(libs.konsist)
     testImplementation(libs.kotlin.test)
     testImplementation(libs.kotlin.test.junit5)
     testRuntimeOnly(libs.junit.jupiter.engine)
@@ -83,6 +85,37 @@ tasks.test {
         showStackTraces = true
     }
     finalizedBy(tasks.jacocoTestReport)
+}
+
+val architectureTest =
+    tasks.register<Test>("architectureTest") {
+        description = "Verifies compiled component dependencies and Kotlin source structure."
+        group = "verification"
+        dependsOn(tasks.testClasses)
+        testClassesDirs =
+            sourceSets.test
+                .get()
+                .output.classesDirs
+        classpath = sourceSets.test.get().runtimeClasspath
+        useJUnitPlatform()
+        include("**/heimdall/architecture/**/*Test.class")
+        systemProperty(
+            "heimdall.mainClassDirs",
+            sourceSets.main
+                .get()
+                .output.classesDirs.asPath,
+        )
+        inputs.files(fileTree("src/main/kotlin") { include("**/*.kt") })
+        inputs.files(fileTree("src/test/kotlin/heimdall/architecture") { include("**/*.kt") })
+        inputs.file(layout.projectDirectory.file("docs/architecture/architecture.puml"))
+    }
+
+sourceSets.test {
+    resources.srcDir("docs/architecture")
+}
+
+tasks.test {
+    exclude("**/heimdall/architecture/**/*Test.class")
 }
 
 ktlint {
@@ -177,4 +210,5 @@ tasks.jacocoTestCoverageVerification {
 tasks.check {
     dependsOn(tasks.dokkaGenerate)
     dependsOn(tasks.jacocoTestCoverageVerification)
+    dependsOn(architectureTest)
 }

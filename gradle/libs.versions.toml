@@ -7,6 +7,8 @@ dokka = "2.3.1"
 jacoco = "0.8.16"
 junit = "6.0.2"
 mcp-kotlin-sdk = "0.16.0"
+archunit = "1.5.1"
+konsist = "0.18.1"
 
 [libraries]
 kotlin-test = { module = "org.jetbrains.kotlin:kotlin-test", version.ref = "kotlin" }
@@ -14,6 +16,8 @@ kotlin-test-junit5 = { module = "org.jetbrains.kotlin:kotlin-test-junit5", versi
 junit-jupiter-engine = { module = "org.junit.jupiter:junit-jupiter-engine", version.ref = "junit" }
 junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher", version.ref = "junit" }
 mcp-kotlin-sdk-server = { module = "io.modelcontextprotocol:kotlin-sdk-server", version.ref = "mcp-kotlin-sdk" }
+archunit = { module = "com.tngtech.archunit:archunit", version.ref = "archunit" }
+konsist = { module = "com.lemonappdev:konsist", version.ref = "konsist" }
 ktlint-engine = { module = "com.pinterest.ktlint:ktlint-cli", version.ref = "ktlint-engine" }
 
 [plugins]
