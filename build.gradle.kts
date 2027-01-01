@@ -34,12 +34,18 @@ kotlin {
 }
 
 application {
-    mainClass.set("heimdall.HeimdallServerMain")
+    mainClass.set("heimdall.bootstrap.HeimdallServerMain")
     applicationDefaultJvmArgs =
         listOf(
             "-Dheimdall.version=$version",
             "-Dkotlin-logging.logStartupMessage=false",
         )
+}
+
+tasks.named<Sync>("installDist") {
+    providers.gradleProperty("heimdallInstallDirectory").orNull?.let { installDirectory ->
+        destinationDirectory.set(file(installDirectory))
+    }
 }
 
 tasks.withType<KotlinCompile>().configureEach {
@@ -62,6 +68,12 @@ tasks.withType<AbstractArchiveTask>().configureEach {
 
 dependencies {
     implementation(libs.mcp.kotlin.sdk.server)
+    detektPlugins(
+        files(
+            "buildSrc/build/classes/kotlin/main",
+            "buildSrc/build/resources/main",
+        ),
+    )
     add(stdioJacocoAgent.name, "org.jacoco:org.jacoco.agent:${libs.versions.jacoco.get()}:runtime")
     testImplementation(libs.archunit)
     testImplementation(libs.konsist)
@@ -142,7 +154,11 @@ tasks.withType<dev.detekt.gradle.Detekt>().configureEach {
         sarif.required.set(true)
     }
     jvmTarget.set("25")
-    libraries.setFrom(configurations.testRuntimeClasspath)
+    libraries.setFrom(
+        configurations.testRuntimeClasspath,
+        sourceSets.main.get().output,
+        sourceSets.test.get().output,
+    )
 }
 
 dokka {
@@ -163,7 +179,9 @@ dokka {
                 VisibilityModifier.Package,
             ),
         )
-        reportUndocumented.set(true)
+        // Detekt owns missing API documentation checks. Dokka generates the docs without
+        // applying a broader visibility-based undocumented warning policy.
+        reportUndocumented.set(false)
     }
 }
 

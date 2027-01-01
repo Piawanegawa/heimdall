@@ -3,10 +3,10 @@ setlocal
 pushd "%~dp0"
 if errorlevel 1 exit /b 1
 
-call "%~dp0gradlew.bat" installDist
+call powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\stage-dev.ps1"
 if errorlevel 1 goto :build_failed
 
-call "%~dp0build\install\heimdall\bin\heimdall.bat"
+call "%LOCALAPPDATA%\Heimdall\start-heimdall.cmd"
 set "RESULT=%ERRORLEVEL%"
 
 popd

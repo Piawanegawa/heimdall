@@ -1,14 +1,14 @@
 # Connect MCP clients
 
-Heimdall exposes its `ping` tool through the MCP standard input/output (stdio) transport. Build or unpack the Windows distribution and point the client at `bin\heimdall.bat` inside that distribution. The examples below use `cmd.exe` to launch the batch file; replace `<HEIMDALL_INSTALL_DIR>` with its absolute installation directory. Do not include the angle brackets in the path.
+Heimdall exposes its tools through the MCP standard input/output (stdio) transport. For development, stage the distribution outside the repository so a running IDE server does not lock files in `build/`.
 
-Build the local distribution from the repository root:
+Stage a development distribution from the repository root:
 
 ```powershell
-.\gradlew.bat installDist
+.\scripts\stage-dev.ps1
 ```
 
-The generated launcher is `build\install\heimdall\bin\heimdall.bat`. You can instead use the launcher from an unpacked `heimdall-<version>.zip` distribution.
+The script builds directly into a new immutable version under `%LOCALAPPDATA%\Heimdall\versions` and updates `%LOCALAPPDATA%\Heimdall\start-heimdall.cmd`. IDE clients should use that stable launcher. After rebuilding, run the staging script and restart the MCP server to load the new version. The currently running server continues to use its original version until it stops. Do not point an IDE server at `build\install\heimdall` for ongoing development.
 
 ## GitHub Copilot in IntelliJ IDEA
 
@@ -25,7 +25,7 @@ The generated launcher is `build\install\heimdall\bin\heimdall.bat`. You can ins
         "/d",
         "/c",
         "call",
-        "\"<HEIMDALL_INSTALL_DIR>\\bin\\heimdall.bat\""
+        "\"%LOCALAPPDATA%\\Heimdall\\start-heimdall.cmd\""
       ]
     }
   }
@@ -51,7 +51,7 @@ Add this server to `opencode.json` (or `opencode.jsonc`) in the workspace root. 
           "/d",
           "/c",
           "call",
-          "\"<HEIMDALL_INSTALL_DIR>\\bin\\heimdall.bat\""
+          "\"%LOCALAPPDATA%\\Heimdall\\start-heimdall.cmd\""
         ]
       }
     }

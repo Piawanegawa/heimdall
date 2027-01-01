@@ -22,7 +22,7 @@ class StdioServerIntegrationTest {
      * Initializes the server, discovers the ping tool, calls it, and checks clean shutdown.
      */
     @Test
-    fun `client can initialize discover ping and receive pong over stdio`() {
+    fun `client can retrieve submit correct and validate a task over stdio`() {
         val process = startServer()
         val output = process.outputStream.bufferedWriter()
         val responses = process.inputStream.bufferedReader()
@@ -31,9 +31,15 @@ class StdioServerIntegrationTest {
 
         try {
             descendants = waitForDescendants(process)
-            assertTrue(descendants.isNotEmpty(), "The launcher should start a child server process")
+            assertServerProcessStarted(descendants)
             assertInitialized(output, responses, reader)
-            assertPingToolAvailable(output, responses, reader)
+            assertTaskToolsAvailable(output, responses, reader)
+            assertTaskAvailable(output, responses, reader)
+            assertSubmissionAccepted(output, responses, reader)
+            assertSubmissionRejected(output, responses, reader)
+            assertCorrectedSubmissionAccepted(output, responses, reader)
+            assertInvalidSubmissionArguments(output, responses, reader)
+            assertTaskIdentifierIsRejected(output, responses, reader)
             assertPingReturnsPong(output, responses, reader)
             output.close()
             assertTrue(process.waitFor(5, TimeUnit.SECONDS), "The server should exit after stdin closes")
@@ -57,7 +63,7 @@ class StdioServerIntegrationTest {
 
         try {
             descendants = waitForDescendants(process)
-            assertTrue(descendants.isNotEmpty(), "The launcher should start a child server process")
+            assertServerProcessStarted(descendants)
             process.outputStream.close()
             assertTrue(process.waitFor(5, TimeUnit.SECONDS), "The server should exit after stdin closes")
             assertTrue(descendants.none(ProcessHandle::isAlive), "The server child must exit with the launcher")
@@ -66,6 +72,25 @@ class StdioServerIntegrationTest {
         } finally {
             terminateProcessTree(process, descendants)
         }
+    }
+
+    /**
+     * Checks that an interrupted test tears down the launcher and its Java server child.
+     */
+    @Test
+    fun `test cleanup stops the server process tree after abrupt teardown`() {
+        val process = startServer()
+        var descendants = emptyList<ProcessHandle>()
+
+        try {
+            descendants = waitForDescendants(process)
+            assertServerProcessStarted(descendants)
+        } finally {
+            terminateProcessTree(process, descendants)
+        }
+
+        assertTrue(!process.isAlive, "The launcher must not survive test cleanup")
+        assertTrue(descendants.none(ProcessHandle::isAlive), "No server child may survive test cleanup")
     }
 
     /**
@@ -117,13 +142,13 @@ class StdioServerIntegrationTest {
     }
 
     /**
-     * Checks that ping is the only available tool and accepts no inputs.
+     * Checks the task and ping tools and verifies that task submission accepts only text.
      *
      * @param output the stream used to send protocol messages
      * @param responses the stream used to read protocol responses
      * @param reader the executor used to bound response reads
      */
-    private fun assertPingToolAvailable(
+    private fun assertTaskToolsAvailable(
         output: java.io.BufferedWriter,
         responses: java.io.BufferedReader,
         reader: java.util.concurrent.ExecutorService,
@@ -132,15 +157,364 @@ class StdioServerIntegrationTest {
         val toolList = readResponse(responses, reader)
         val tools = toolList["result"]?.jsonObject?.get("tools")?.jsonArray
         assertNotNull(tools)
-        assertEquals(1, tools.size)
-        val tool = tools.single().jsonObject
-        assertEquals("ping", tool["name"]?.jsonPrimitive?.content)
-        val inputSchema = tool["inputSchema"]?.jsonObject
-        assertNotNull(inputSchema)
-        assertEquals("object", inputSchema["type"]?.jsonPrimitive?.content)
-        assertTrue(inputSchema["properties"]?.jsonObject?.isEmpty() != false)
-        assertTrue(inputSchema["required"]?.jsonArray?.isEmpty() != false)
+        assertEquals(
+            setOf("get_task", "ping", "submit"),
+            tools.map { it.jsonObject["name"]?.jsonPrimitive?.content }.toSet(),
+        )
+        val getTaskTool = tools.single { it.jsonObject["name"]?.jsonPrimitive?.content == "get_task" }.jsonObject
+        assertGetTaskToolSchema(getTaskTool)
+        val submitTool = tools.single { it.jsonObject["name"]?.jsonPrimitive?.content == "submit" }.jsonObject
+        assertSubmitToolSchema(submitTool)
         assertNull(toolList["error"])
+    }
+
+    /**
+     * Checks the MCP schemas for retrieving the task and its acceptance criteria.
+     *
+     * @param tool the advertised get_task tool
+     */
+    private fun assertGetTaskToolSchema(tool: kotlinx.serialization.json.JsonObject) {
+        val getTaskSchema = assertNotNull(tool["inputSchema"]?.jsonObject)
+        assertTrue(getTaskSchema["properties"]?.jsonObject?.isEmpty() != false)
+        assertTrue(getTaskSchema["required"]?.jsonArray?.isEmpty() != false)
+        val getTaskOutputSchema = assertNotNull(tool["outputSchema"]?.jsonObject)
+        val getTaskOutputProperties = assertNotNull(getTaskOutputSchema["properties"]?.jsonObject)
+        assertEquals(setOf("instruction", "acceptanceCriteria"), getTaskOutputProperties.keys)
+        assertEquals(
+            "string",
+            getTaskOutputProperties["instruction"]
+                ?.jsonObject
+                ?.get("type")
+                ?.jsonPrimitive
+                ?.content,
+        )
+        assertEquals(
+            setOf("instruction", "acceptanceCriteria"),
+            getTaskOutputSchema["required"]?.jsonArray?.map { it.jsonPrimitive.content }?.toSet(),
+        )
+        val criteriaSchema = assertNotNull(getTaskOutputProperties["acceptanceCriteria"]?.jsonObject)
+        assertEquals("object", criteriaSchema["type"]?.jsonPrimitive?.content)
+        val criteriaProperties = assertNotNull(criteriaSchema["properties"]?.jsonObject)
+        assertEquals(setOf("type", "maximumCodePoints"), criteriaProperties.keys)
+        assertEquals(
+            "string",
+            criteriaProperties["type"]
+                ?.jsonObject
+                ?.get("type")
+                ?.jsonPrimitive
+                ?.content,
+        )
+        assertEquals(
+            "integer",
+            criteriaProperties["maximumCodePoints"]
+                ?.jsonObject
+                ?.get("type")
+                ?.jsonPrimitive
+                ?.content,
+        )
+        assertEquals(
+            setOf("type", "maximumCodePoints"),
+            criteriaSchema["required"]?.jsonArray?.map { it.jsonPrimitive.content }?.toSet(),
+        )
+    }
+
+    /**
+     * Checks the MCP schemas for text submission and validation results.
+     *
+     * @param tool the advertised submit tool
+     */
+    private fun assertSubmitToolSchema(tool: kotlinx.serialization.json.JsonObject) {
+        val inputSchema = assertNotNull(tool["inputSchema"]?.jsonObject)
+        assertEquals(setOf("text"), inputSchema["properties"]?.jsonObject?.keys)
+        assertEquals(listOf("text"), inputSchema["required"]?.jsonArray?.map { it.jsonPrimitive.content })
+        val outputSchema = assertNotNull(tool["outputSchema"]?.jsonObject)
+        val outputProperties = assertNotNull(outputSchema["properties"]?.jsonObject)
+        assertEquals(setOf("status", "violation"), outputProperties.keys)
+        assertEquals(
+            "string",
+            outputProperties["status"]
+                ?.jsonObject
+                ?.get("type")
+                ?.jsonPrimitive
+                ?.content,
+        )
+        assertEquals(listOf("status"), outputSchema["required"]?.jsonArray?.map { it.jsonPrimitive.content })
+        val violationSchema = assertNotNull(outputProperties["violation"]?.jsonObject)
+        assertEquals("object", violationSchema["type"]?.jsonPrimitive?.content)
+        val violationProperties = assertNotNull(violationSchema["properties"]?.jsonObject)
+        assertEquals(setOf("type", "maximumCodePoints", "actualCodePoints"), violationProperties.keys)
+        assertEquals(
+            "string",
+            violationProperties["type"]
+                ?.jsonObject
+                ?.get("type")
+                ?.jsonPrimitive
+                ?.content,
+        )
+        assertEquals(
+            "integer",
+            violationProperties["maximumCodePoints"]
+                ?.jsonObject
+                ?.get("type")
+                ?.jsonPrimitive
+                ?.content,
+        )
+        assertEquals(
+            "integer",
+            violationProperties["actualCodePoints"]
+                ?.jsonObject
+                ?.get("type")
+                ?.jsonPrimitive
+                ?.content,
+        )
+        assertEquals(
+            setOf("type", "maximumCodePoints", "actualCodePoints"),
+            violationSchema["required"]?.jsonArray?.map { it.jsonPrimitive.content }?.toSet(),
+        )
+    }
+
+    /**
+     * Retrieves the configured task and checks its instruction and typed acceptance criteria.
+     *
+     * @param output the stream used to send protocol messages
+     * @param responses the stream used to read protocol responses
+     * @param reader the executor used to bound response reads
+     */
+    private fun assertTaskAvailable(
+        output: java.io.BufferedWriter,
+        responses: java.io.BufferedReader,
+        reader: java.util.concurrent.ExecutorService,
+    ) {
+        callToolWithoutArguments(output, "13", "get_task")
+        val omittedArguments = readResponse(responses, reader)
+        assertNull(omittedArguments["error"])
+        assertNotNull(omittedArguments["result"]?.jsonObject?.get("structuredContent")?.jsonObject)
+
+        callTool(output, "3", "get_task", "{}")
+        val response = readResponse(responses, reader)
+        assertNull(response["error"])
+        val result = assertNotNull(response["result"]?.jsonObject)
+        val structured = assertNotNull(result["structuredContent"]?.jsonObject)
+        assertTrue(
+            structured["instruction"]
+                ?.jsonPrimitive
+                ?.content
+                .orEmpty()
+                .isNotBlank(),
+        )
+        val criteria = assertNotNull(structured["acceptanceCriteria"]?.jsonObject)
+        assertEquals("maximum_text_length", criteria["type"]?.jsonPrimitive?.content)
+        assertEquals("100", criteria["maximumCodePoints"]?.jsonPrimitive?.content)
+    }
+
+    /**
+     * Checks that a submission at the configured maximum is accepted.
+     *
+     * @param output the stream used to send protocol messages
+     * @param responses the stream used to read protocol responses
+     * @param reader the executor used to bound response reads
+     */
+    private fun assertSubmissionAccepted(
+        output: java.io.BufferedWriter,
+        responses: java.io.BufferedReader,
+        reader: java.util.concurrent.ExecutorService,
+    ) {
+        callTool(output, "4", "submit", """{"text":"${"x".repeat(100)}"}""")
+        val response = readResponse(responses, reader)
+        assertNull(response["error"])
+        val result = assertNotNull(response["result"]?.jsonObject)
+        assertEquals(
+            "accepted",
+            result["structuredContent"]
+                ?.jsonObject
+                ?.get("status")
+                ?.jsonPrimitive
+                ?.content,
+        )
+        assertTrue(result["isError"]?.jsonPrimitive?.content?.toBoolean() != true)
+    }
+
+    /**
+     * Checks that an over-limit submission reports structured violation counts.
+     *
+     * @param output the stream used to send protocol messages
+     * @param responses the stream used to read protocol responses
+     * @param reader the executor used to bound response reads
+     */
+    private fun assertSubmissionRejected(
+        output: java.io.BufferedWriter,
+        responses: java.io.BufferedReader,
+        reader: java.util.concurrent.ExecutorService,
+    ) {
+        callTool(output, "5", "submit", """{"text":"${"x".repeat(101)}"}""")
+        val response = readResponse(responses, reader)
+        assertNull(response["error"])
+        val result = assertNotNull(response["result"]?.jsonObject)
+        val structured = assertNotNull(result["structuredContent"]?.jsonObject)
+        assertEquals("rejected", structured["status"]?.jsonPrimitive?.content)
+        val violation = assertNotNull(structured["violation"]?.jsonObject)
+        assertEquals("text_length", violation["type"]?.jsonPrimitive?.content)
+        assertEquals("100", violation["maximumCodePoints"]?.jsonPrimitive?.content)
+        assertEquals("101", violation["actualCodePoints"]?.jsonPrimitive?.content)
+    }
+
+    /**
+     * Checks that a corrected submission is evaluated independently after rejection.
+     *
+     * @param output the stream used to send protocol messages
+     * @param responses the stream used to read protocol responses
+     * @param reader the executor used to bound response reads
+     */
+    private fun assertCorrectedSubmissionAccepted(
+        output: java.io.BufferedWriter,
+        responses: java.io.BufferedReader,
+        reader: java.util.concurrent.ExecutorService,
+    ) {
+        callTool(output, "6", "submit", """{"text":"corrected"}""")
+        val response = readResponse(responses, reader)
+        assertNull(response["error"])
+        assertEquals(
+            "accepted",
+            response["result"]
+                ?.jsonObject
+                ?.get("structuredContent")
+                ?.jsonObject
+                ?.get("status")
+                ?.jsonPrimitive
+                ?.content,
+        )
+    }
+
+    /**
+     * Checks that missing text is reported as an MCP tool input error.
+     *
+     * @param output the stream used to send protocol messages
+     * @param responses the stream used to read protocol responses
+     * @param reader the executor used to bound response reads
+     */
+    private fun assertInvalidSubmissionArguments(
+        output: java.io.BufferedWriter,
+        responses: java.io.BufferedReader,
+        reader: java.util.concurrent.ExecutorService,
+    ) {
+        send(
+            output,
+            """{"jsonrpc":"2.0","id":12,"method":"tools/call","params":{"name":"submit"}}""",
+        )
+        val omittedArguments = readResponse(responses, reader)
+        assertNull(omittedArguments["error"])
+        assertEquals(
+            true,
+            omittedArguments["result"]
+                ?.jsonObject
+                ?.get("isError")
+                ?.jsonPrimitive
+                ?.content
+                ?.toBoolean(),
+        )
+
+        callTool(output, "7", "submit", "{}")
+        val response = readResponse(responses, reader)
+        assertNull(response["error"])
+        assertEquals(
+            true,
+            response["result"]
+                ?.jsonObject
+                ?.get("isError")
+                ?.jsonPrimitive
+                ?.content
+                ?.toBoolean(),
+        )
+
+        callTool(output, "8", "submit", """{"text":7}""")
+        val wrongType = readResponse(responses, reader)
+        assertNull(wrongType["error"])
+        assertEquals(
+            true,
+            wrongType["result"]
+                ?.jsonObject
+                ?.get("isError")
+                ?.jsonPrimitive
+                ?.content
+                ?.toBoolean(),
+        )
+
+        callTool(output, "9", "submit", """{"text":"valid","taskId":"another-task"}""")
+        val extraArgument = readResponse(responses, reader)
+        assertNull(extraArgument["error"])
+        assertEquals(
+            true,
+            extraArgument["result"]
+                ?.jsonObject
+                ?.get("isError")
+                ?.jsonPrimitive
+                ?.content
+                ?.toBoolean(),
+        )
+    }
+
+    /**
+     * Checks that an agent cannot supply a task identifier to select a task.
+     *
+     * @param output the stream used to send protocol messages
+     * @param responses the stream used to read protocol responses
+     * @param reader the executor used to bound response reads
+     */
+    private fun assertTaskIdentifierIsRejected(
+        output: java.io.BufferedWriter,
+        responses: java.io.BufferedReader,
+        reader: java.util.concurrent.ExecutorService,
+    ) {
+        callTool(output, "10", "get_task", """{"taskId":"another-task"}""")
+        val response = readResponse(responses, reader)
+        assertNull(response["error"])
+        assertEquals(
+            true,
+            response["result"]
+                ?.jsonObject
+                ?.get("isError")
+                ?.jsonPrimitive
+                ?.content
+                ?.toBoolean(),
+        )
+    }
+
+    /**
+     * Writes a tool call using the supplied arguments.
+     *
+     * @param output the stream receiving the request
+     * @param id the JSON-RPC request identifier
+     * @param name the MCP tool name
+     * @param arguments the tool argument object as JSON
+     */
+    private fun callTool(
+        output: java.io.BufferedWriter,
+        id: String,
+        name: String,
+        arguments: String,
+    ) {
+        send(
+            output,
+            """{"jsonrpc":"2.0","id":$id,"method":"tools/call","params":{"name":"$name","arguments":$arguments}}""",
+        )
+    }
+
+    /**
+     * Writes a tool call without an arguments field.
+     *
+     * @param output the stream receiving the request
+     * @param id the JSON-RPC request identifier
+     * @param name the MCP tool name
+     */
+    private fun callToolWithoutArguments(
+        output: java.io.BufferedWriter,
+        id: String,
+        name: String,
+    ) {
+        send(
+            output,
+            """{"jsonrpc":"2.0","id":$id,"method":"tools/call","params":{"name":"$name"}}""",
+        )
     }
 
     /**
@@ -157,7 +531,7 @@ class StdioServerIntegrationTest {
     ) {
         send(
             output,
-            """{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"ping","arguments":{}}}""",
+            """{"jsonrpc":"2.0","id":11,"method":"tools/call","params":{"name":"ping","arguments":{}}}""",
         )
         val ping = readResponse(responses, reader)
         val content = ping["result"]?.jsonObject?.get("content")?.jsonArray
@@ -207,12 +581,34 @@ class StdioServerIntegrationTest {
         var observed = emptyList<ProcessHandle>()
         while (System.nanoTime() < deadline) {
             val descendants = process.toHandle().descendants().use { it.toList() }
-            if (descendants.any(ProcessHandle::isAlive)) return descendants
-            observed = descendants
+            observed = (observed + descendants).distinctBy(ProcessHandle::pid)
+            if (observed.any(::isHeimdallServer)) return observed
             Thread.sleep(25)
         }
         return observed
     }
+
+    /**
+     * Checks that the Windows launcher started the actual Heimdall JVM process.
+     *
+     * @param descendants the observed launcher descendants
+     */
+    private fun assertServerProcessStarted(descendants: List<ProcessHandle>) {
+        assertTrue(descendants.any(::isHeimdallServer), "The launcher should start the Heimdall server JVM")
+    }
+
+    /**
+     * Identifies the server JVM among launcher descendants by executable name.
+     *
+     * @param process the candidate child process
+     * @return whether the process executable is the Java launcher
+     */
+    private fun isHeimdallServer(process: ProcessHandle): Boolean =
+        process
+            .info()
+            .command()
+            .orElse("")
+            .endsWith("java.exe", ignoreCase = true)
 
     /**
      * Terminates observed and current child processes before terminating the launcher.
@@ -224,13 +620,22 @@ class StdioServerIntegrationTest {
         process: Process,
         descendants: List<ProcessHandle>,
     ) {
-        val currentDescendants = process.toHandle().descendants().use { it.toList() }
-        (descendants + currentDescendants)
-            .distinctBy(ProcessHandle::pid)
-            .filter(ProcessHandle::isAlive)
-            .forEach(ProcessHandle::destroyForcibly)
-        if (process.isAlive) process.destroyForcibly()
-        if (process.isAlive) process.waitFor(5, TimeUnit.SECONDS)
+        val tracked = descendants.associateByTo(mutableMapOf(), ProcessHandle::pid)
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+        do {
+            process.toHandle().descendants().use { children ->
+                children.forEach { child -> tracked[child.pid()] = child }
+            }
+            tracked.values.filter(ProcessHandle::isAlive).forEach(ProcessHandle::destroyForcibly)
+            if (process.isAlive) process.destroyForcibly()
+            if (!process.isAlive && tracked.values.none(ProcessHandle::isAlive)) return
+            Thread.sleep(25)
+        } while (System.nanoTime() < deadline)
+
+        val survivingChildren = tracked.values.filter(ProcessHandle::isAlive).map(ProcessHandle::pid)
+        check(!process.isAlive && survivingChildren.isEmpty()) {
+            "Test cleanup timed out with launcherAlive=${process.isAlive}, survivingServerChildren=$survivingChildren"
+        }
     }
 
     /**

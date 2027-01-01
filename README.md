@@ -6,7 +6,7 @@ Heimdall is planned as model-independent, harness-independent, and IDE-independe
 
 ## Development status
 
-The repository implements a local MCP server that exposes a `ping` tool over STDIO. Planned capabilities include a deterministic rule engine, configurable validation pipelines, and controlled system access.
+The repository implements a local MCP server over STDIO with `ping`, `get_task`, and `submit` tools. The bootstrap assigns one local task whose rule validates submitted text against a maximum Unicode codepoint length. Configurable validation pipelines and controlled system access remain future capabilities.
 
 ## Prerequisites
 
@@ -54,7 +54,15 @@ The convenience batch files run the common tasks from any working directory:
 .\all.bat
 ```
 
-`ktlint.bat` applies formatting. `all.bat` runs ktlint formatting, build, coverage, detekt, and Dokka in that order, stopping and returning a failure code if any step fails.
+`run.bat` builds and stages a uniquely named distribution under `%LOCALAPPDATA%\Heimdall\versions`, then starts it through the stable external launcher. `ktlint.bat` applies formatting. `all.bat` runs ktlint formatting, build, coverage, detekt, and Dokka in that order, stopping and returning a failure code if any step fails.
+
+Stage a development distribution without starting the server:
+
+```powershell
+.\scripts\stage-dev.ps1
+```
+
+The script directs `installDist` to a new version directory under `%LOCALAPPDATA%\Heimdall`, then updates `start-heimdall.cmd` to select that version for the next IDE server start. It never writes the IDE runtime into `build/install`. Running servers keep using their existing version directory. Old staged versions are retained so an active server never loses its files; remove them only after their server processes have stopped.
 
 Run the quality gate without assembling distributable archives:
 
@@ -143,7 +151,7 @@ Heimdall uses deterministic architecture tests to check internal component depen
 
 The authoritative component diagram is [`docs/architecture/architecture.puml`](docs/architecture/architecture.puml). ArchUnit evaluates the diagram's dependency arrows against the production class directories. Konsist checks that production Kotlin files declare packages in the `heimdall` namespace and that each package matches its source directory under `src/main/kotlin`.
 
-The initial diagram represents only the current one-component implementation. It is expected to evolve through approved architecture work; the current package mapping does not endorse every existing dependency as a long-term decision. The present rules verify internal component dependencies and leave third-party library restrictions for future explicit architecture decisions.
+The component diagram separates domain API contracts, concrete domain rules, application behavior, protocol adapters, and bootstrap wiring. Domain rules and application depend on the domain API; the adapter depends on application and domain API but not on concrete rules. Bootstrap creates the initial task and composes the application interaction and adapter. The diagram is expected to evolve only through approved architecture work. The present rules verify internal component dependencies and leave third-party library restrictions for future explicit architecture decisions.
 
 Run the architecture checks independently:
 

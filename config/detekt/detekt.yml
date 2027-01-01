@@ -9,7 +9,13 @@ comments:
     exhaustive: true
   UndocumentedPublicClass:
     active: true
+    searchInProtectedClass: true
   UndocumentedPublicFunction:
-    active: true
+    active: false
   UndocumentedPublicProperty:
+    active: true
+    searchProtectedProperty: true
+
+heimdall:
+  UndocumentedFunction:
     active: true

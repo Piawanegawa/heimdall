@@ -6,13 +6,19 @@ import com.tngtech.archunit.core.importer.ClassFileImporter
 import com.tngtech.archunit.lang.syntax.ArchRuleDefinition
 import com.tngtech.archunit.library.plantuml.rules.PlantUmlArchCondition.Configuration.consideringOnlyDependenciesInDiagram
 import com.tngtech.archunit.library.plantuml.rules.PlantUmlArchCondition.adhereToPlantUmlDiagram
-import heimdall.HeimdallServer
+import heimdall.adapter.HeimdallMcpServer
+import heimdall.architecture.fixtures.adapter.AdapterFixture
+import heimdall.architecture.fixtures.application.ApplicationFixture
+import heimdall.architecture.fixtures.bootstrap.BootstrapFixture
+import heimdall.architecture.fixtures.domainapi.DomainApiFixture
+import heimdall.architecture.fixtures.domainrules.DomainRulesFixture
 import heimdall.architecture.fixtures.source.FullyQualifiedSourceFixture
 import heimdall.architecture.fixtures.source.SourceFixture
 import heimdall.architecture.fixtures.target.FullyQualifiedReverseDependencyFixture
 import heimdall.architecture.fixtures.target.ReverseDependencyFixture
 import heimdall.architecture.fixtures.target.TargetFixture
 import heimdall.architecture.fixtures.unmapped.UnmappedFixture
+import heimdall.bootstrap.HeimdallServerMain
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.test.Test
@@ -33,8 +39,8 @@ class PlantUmlArchitectureTest {
 
         ArchUnitArchitectureVerifier.verify(classes, diagram)
 
-        assertTrue(classes.any { it.name == "heimdall.HeimdallServer" })
-        assertTrue(classes.any { it.name == "heimdall.HeimdallServerMain" })
+        assertTrue(classes.any { it.name == HeimdallMcpServer::class.java.name })
+        assertTrue(classes.any { it.name == HeimdallServerMain::class.java.name })
         assertTrue(classes.none { it.name == PlantUmlArchitectureTest::class.java.name })
     }
 
@@ -52,6 +58,126 @@ class PlantUmlArchitectureTest {
         withTemporaryDiagram(ALLOWED_COMPONENTS) { diagram ->
             ArchUnitArchitectureVerifier.verify(classes, diagram)
         }
+    }
+
+    /**
+     * Checks that domain rule implementations may depend on domain API contracts.
+     */
+    @Test
+    fun `diagram permits rule implementation dependency on domain api`() {
+        val classes =
+            ClassFileImporter().importClasses(
+                FullyQualifiedSourceFixture::class.java,
+                TargetFixture::class.java,
+            )
+
+        withTemporaryDiagram(
+            """
+            @startuml
+            [RuleImplementation] <<..architecture.fixtures.source..>>
+            [DomainApi] <<..architecture.fixtures.target..>>
+            [RuleImplementation] --> [DomainApi]
+            @enduml
+            """.trimIndent(),
+        ) { diagram -> ArchUnitArchitectureVerifier.verify(classes, diagram) }
+    }
+
+    /**
+     * Checks every approved dependency direction with representative component fixtures.
+     */
+    @Test
+    fun `diagram permits every declared component dependency`() {
+        val classes =
+            ClassFileImporter().importClasses(
+                DomainApiFixture::class.java,
+                DomainRulesFixture::class.java,
+                ApplicationFixture::class.java,
+                AdapterFixture::class.java,
+                BootstrapFixture::class.java,
+            )
+
+        withTemporaryDiagram(
+            """
+            @startuml
+            [DomainApi] <<..architecture.fixtures.domainapi..>>
+            [DomainRules] <<..architecture.fixtures.domainrules..>>
+            [Application] <<..architecture.fixtures.application..>>
+            [Adapter] <<..architecture.fixtures.adapter..>>
+            [Bootstrap] <<..architecture.fixtures.bootstrap..>>
+            [DomainRules] --> [DomainApi]
+            [Application] --> [DomainApi]
+            [Adapter] --> [Application]
+            [Adapter] --> [DomainApi]
+            [Bootstrap] --> [Adapter]
+            [Bootstrap] --> [Application]
+            [Bootstrap] --> [DomainApi]
+            [Bootstrap] --> [DomainRules]
+            @enduml
+            """.trimIndent(),
+        ) { diagram -> ArchUnitArchitectureVerifier.verify(classes, diagram) }
+    }
+
+    /**
+     * Checks that the MCP adapter cannot depend on concrete domain rules.
+     */
+    @Test
+    fun `diagram rejects adapter dependency on concrete rules`() {
+        val classes =
+            ClassFileImporter().importClasses(
+                FullyQualifiedSourceFixture::class.java,
+                TargetFixture::class.java,
+            )
+
+        withTemporaryDiagram(
+            """
+            @startuml
+            [Adapter] <<..architecture.fixtures.source..>>
+            [DomainRules] <<..architecture.fixtures.target..>>
+            @enduml
+            """.trimIndent(),
+        ) { diagram -> assertFails { ArchUnitArchitectureVerifier.verify(classes, diagram) } }
+    }
+
+    /**
+     * Checks that the application cannot depend on the adapter.
+     */
+    @Test
+    fun `diagram rejects application dependency on adapter`() {
+        val classes =
+            ClassFileImporter().importClasses(
+                FullyQualifiedSourceFixture::class.java,
+                TargetFixture::class.java,
+            )
+
+        withTemporaryDiagram(
+            """
+            @startuml
+            [Application] <<..architecture.fixtures.source..>>
+            [Adapter] <<..architecture.fixtures.target..>>
+            @enduml
+            """.trimIndent(),
+        ) { diagram -> assertFails { ArchUnitArchitectureVerifier.verify(classes, diagram) } }
+    }
+
+    /**
+     * Checks that domain API cannot depend on another internal component.
+     */
+    @Test
+    fun `diagram rejects domain api dependency on an outside component`() {
+        val classes =
+            ClassFileImporter().importClasses(
+                FullyQualifiedSourceFixture::class.java,
+                TargetFixture::class.java,
+            )
+
+        withTemporaryDiagram(
+            """
+            @startuml
+            [DomainApi] <<..architecture.fixtures.source..>>
+            [Outside] <<..architecture.fixtures.target..>>
+            @enduml
+            """.trimIndent(),
+        ) { diagram -> assertFails { ArchUnitArchitectureVerifier.verify(classes, diagram) } }
     }
 
     /**
@@ -217,11 +343,14 @@ internal object ArchUnitArchitectureVerifier {
                     .map(Path::of)
             } else {
                 listOf(
-                    HeimdallServer::class.java.protectionDomain.codeSource.location
+                    HeimdallMcpServer::class.java.protectionDomain.codeSource.location
                         .toURI(),
                     Class
-                        .forName("heimdall.HeimdallServerMain", false, HeimdallServer::class.java.classLoader)
-                        .protectionDomain.codeSource.location
+                        .forName(
+                            "heimdall.bootstrap.HeimdallServerMain",
+                            false,
+                            HeimdallMcpServer::class.java.classLoader,
+                        ).protectionDomain.codeSource.location
                         .toURI(),
                 ).map(Path::of).distinct()
             }
