@@ -67,11 +67,11 @@ Record the exact versions used when completing the manual checks. This record de
 
 | Client | Version tested | Tool discovery | `ping` result | Date |
 | --- | --- | --- | --- | --- |
-| IntelliJ IDEA | Not tested in this environment | Not tested | Not tested | — |
-| GitHub Copilot plugin for IntelliJ | Not tested in this environment | Not tested | Not tested | — |
-| OpenCode | Not installed in this environment | Not tested | Not tested | — |
+| IntelliJ IDEA | Not provided | Confirmed by user | `pong` confirmed by user | Not provided |
+| GitHub Copilot plugin for IntelliJ | Not provided | Confirmed by user | `pong` confirmed by user | Not provided |
+| OpenCode | Not provided | Not confirmed | Not confirmed | Not provided |
 
-The manual client checks remain outstanding: this environment has no IntelliJ IDEA or OpenCode installation available. Update this table after running the checks above; do not infer client compatibility from the automated stdio integration test.
+The user confirmed the manual IntelliJ IDEA and GitHub Copilot check. The OpenCode check, exact client versions, and test date were not provided. This record does not establish a minimum supported version.
 
 ## References
 
